@@ -16,6 +16,8 @@ interface IRecursiveFileTree {
 const isValidFileName = (name: string) => /^[^\\/:*?"<>|]+\.[a-zA-Z0-9]+$/.test(name);
 const isValidFolderName = (name: string) => /^[^\\/:*?"<>|]+$/.test(name);
 
+const collectIds = (tree: IFileTree): string[] => [tree.id, ...(tree.children ?? []).flatMap(collectIds)];
+
 const RecursiveFileTree = ({ fileTree }: IRecursiveFileTree) => {
   /*~~~~~~~~$ Destructure Props $~~~~~~~~*/
   const { name, isFolder, children, id, content } = fileTree;
@@ -36,7 +38,7 @@ const RecursiveFileTree = ({ fileTree }: IRecursiveFileTree) => {
 
 
   /*~~~~~~~~$ Selectors $~~~~~~~~*/
-  const { openedFiles, fileTree: globalFileTree } = useSelector((state: RootState) => state.tree);
+  const { openedFiles, clickedFile, fileTree: globalFileTree } = useSelector((state: RootState) => state.tree);
   const dispatch = useDispatch();
 
   /*~~~~~~~~$ Handlers $~~~~~~~~*/
@@ -162,8 +164,23 @@ const RecursiveFileTree = ({ fileTree }: IRecursiveFileTree) => {
 
     const updatedTree = deleteNodeFromTree(globalFileTree, id);
     dispatch(setFileTreeAction(updatedTree!));
+
+    // Close the tabs of everything that was deleted, including files inside a folder.
+    const deletedIds = collectIds(fileTree);
+    const remainingFiles = openedFiles.filter((file) => !deletedIds.includes(file.id));
+    dispatch(setOpenedFilesAction(remainingFiles));
+
+    if (deletedIds.includes(clickedFile.activeTabId)) {
+      const nextFile = remainingFiles[0];
+      dispatch(setClickedFileAction({
+        fileName: nextFile?.name ?? '',
+        fileContent: nextFile?.content ?? '',
+        activeTabId: nextFile?.id ?? '',
+      }));
+    }
+
     setIsAlertVisible(false);
-  }, [dispatch, globalFileTree, id]);
+  }, [dispatch, globalFileTree, id, fileTree, openedFiles, clickedFile.activeTabId]);
 
   const handleClickOutside = useCallback((e: MouseEvent) => {
     if (menuRef.current && !menuRef.current.contains(e.target as Node)) {
